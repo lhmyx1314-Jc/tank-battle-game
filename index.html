@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#08111f" />
+  <meta name="description" content="坦克大战终极网页版，支持桌面和手机，包含关卡、道具、基地防守、音效与离线缓存。" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='44' fill='%2307111e'/%3E%3Crect x='42' y='92' width='108' height='44' rx='14' fill='%234ea1ff'/%3E%3Crect x='70' y='60' width='52' height='38' rx='10' fill='%238cffc1'/%3E%3Crect x='88' y='36' width='16' height='32' rx='8' fill='%23e8f1ff'/%3E%3Ccircle cx='64' cy='146' r='14' fill='%235c708a'/%3E%3Ccircle cx='128' cy='146' r='14' fill='%235c708a'/%3E%3C/svg%3E" />
+  <title>坦克大战 - 终极网页版</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07101e;
+      --panel: rgba(10, 18, 32, 0.92);
+      --panel-border: rgba(110, 169, 255, 0.18);
+      --text: #e8f1ff;
+      --muted: #9db2d4;
+      --accent: #4ea1ff;
+      --accent-2: #8cffc1;
+      --danger: #ff6b6b;
+      --grid: rgba(255, 255, 255, 0.05);
+      --wall: #2e5f8f;
+      --brick: #8b5a3c;
+      --steel: #6a7686;
+      --ice: #6ecfff;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at top, rgba(78, 161, 255, 0.18), transparent 28%),
+        radial-gradient(circle at bottom right, rgba(140, 255, 193, 0.08), transparent 25%),
+        linear-gradient(180deg, #050a14, #08111f 45%, #04070d);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      touch-action: none;
+    }
+    .app {
+      width: min(1280px, 100vw);
+      height: min(860px, 100vh);
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 14px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.35);
+      backdrop-filter: blur(12px);
+    }
+    .sidebar {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .title h1 { margin: 0; font-size: 30px; letter-spacing: 2px; }
+    .title p { margin: 8px 0 0; color: var(--muted); line-height: 1.6; font-size: 14px; }
+    .stats { display: grid; gap: 10px; }
+    .stat { padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); }
+    .stat .label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    .stat .value { font-size: 28px; font-weight: 800; }
+    .controls { display: grid; gap: 8px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+    .controls kbd { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); border-bottom-color: rgba(255,255,255,.18); border-radius: 8px; padding: 2px 8px; color: var(--text); font-size: 12px; }
+    .buttons { display: grid; gap: 10px; margin-top: auto; }
+    button {
+      appearance: none; border: 0; border-radius: 14px; padding: 14px 16px; font-size: 15px; font-weight: 800; cursor: pointer; color: #03101f;
+      background: linear-gradient(135deg, var(--accent), #71c2ff); box-shadow: 0 10px 25px rgba(78,161,255,.25);
+    }
+    button.secondary { color: var(--text); background: rgba(255,255,255,.06); box-shadow: none; border: 1px solid rgba(255,255,255,.12); }
+    .stage-wrap { position: relative; padding: 12px; display: grid; place-items: center; overflow: hidden; }
+    canvas {
+      width: 100%; height: 100%; border-radius: 16px;
+      background:
+        linear-gradient(transparent 31px, var(--grid) 32px),
+        linear-gradient(90deg, transparent 31px, var(--grid) 32px),
+        linear-gradient(180deg, #0b1626, #09111d);
+      background-size: 32px 32px, 32px 32px, auto; image-rendering: pixelated; touch-action: none;
+    }
+    .overlay { position: absolute; inset: 12px; display: grid; place-items: center; background: rgba(0, 8, 16, 0.42); opacity: 0; pointer-events: none; transition: opacity .25s ease; border-radius: 16px; }
+    .overlay.show { opacity: 1; pointer-events: auto; }
+    .card { text-align: center; background: rgba(10, 18, 32, 0.94); border: 1px solid rgba(255,255,255,.12); border-radius: 20px; padding: 28px 32px; width: min(520px, calc(100% - 32px)); box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+    .card h2 { margin: 0 0 12px; font-size: 34px; }
+    .card p { margin: 0 0 18px; color: var(--muted); line-height: 1.8; }
+    .card .hint { color: var(--accent-2); font-weight: 800; }
+    .hud {
+      position: absolute; top: 24px; left: 24px; display: flex; gap: 10px; flex-wrap: wrap; pointer-events: none;
+    }
+    .hud .chip {
+      background: rgba(10,18,32,0.85); border: 1px solid rgba(255,255,255,.12); padding: 8px 12px; border-radius: 999px; font-size: 13px; color: var(--text);
+      backdrop-filter: blur(10px);
+    }
+    .touch-controls {
+      position: absolute; left: 18px; right: 18px; bottom: 18px; display: none; justify-content: space-between; align-items: flex-end; gap: 16px; pointer-events: none; z-index: 5;
+    }
+    .stick {
+      width: 180px; height: 180px; border-radius: 50%; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); position: relative; pointer-events: auto; touch-action: none;
+      box-shadow: inset 0 0 30px rgba(0,0,0,.15);
+    }
+    .stick::before {
+      content: ''; position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin-left: -28px; margin-top: -28px; border-radius: 50%; background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    .stick::after {
+      content: ''; position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin-left: -34px; margin-top: -34px; border-radius: 50%;
+      background: rgba(78,161,255,.35); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 10px 30px rgba(0,0,0,.25);
+      transform: translate(var(--stick-x, 0px), var(--stick-y, 0px));
+    }
+    .shoot-pad { display: grid; gap: 12px; pointer-events: auto; touch-action: none; }
+    .shoot-btn {
+      width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 900; color: #04111f;
+      background: radial-gradient(circle at 30% 30%, #a0ffd8, #4ea1ff); border: 0; box-shadow: 0 14px 30px rgba(0,0,0,.3);
+    }
+    .shoot-btn.alt { width: 92px; height: 92px; background: radial-gradient(circle at 30% 30%, #ffd36b, #ff8c4e); }
+    .mobile-note { display: none; color: var(--muted); font-size: 12px; text-align: center; margin-top: 4px; }
+    @media (max-width: 980px) {
+      body { overflow: auto; }
+      .app { width: 100%; height: auto; min-height: 100vh; grid-template-columns: 1fr; }
+      .stage-wrap { height: 72vh; min-height: 560px; }
+      .touch-controls { display: flex; }
+      .mobile-note { display: block; }
+    }
+    @media (max-width: 520px) {
+      .sidebar { padding: 14px; }
+      .title h1 { font-size: 24px; }
+      .stat .value { font-size: 24px; }
+      .stick { width: 140px; height: 140px; }
+      .shoot-btn { width: 96px; height: 96px; }
+      .shoot-btn.alt { width: 76px; height: 76px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <aside class="panel sidebar">
+      <div class="title">
+        <h1>坦克大战</h1>
+        <p>终极网页版：关卡推进、道具系统、可破坏地图、基地防守、手机触控与音效。</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="label">得分</div><div class="value" id="score">0</div></div>
+        <div class="stat"><div class="label">生命</div><div class="value" id="lives">3</div></div>
+        <div class="stat"><div class="label">关卡</div><div class="value" id="level">1</div></div>
+        <div class="stat"><div class="label">敌人剩余</div><div class="value" id="enemies">0</div></div>
+        <div class="stat"><div class="label">基地耐久</div><div class="value" id="baseHp">3</div></div>
+      </div>
+      <div class="controls">
+        <div><kbd>WASD</kbd> / <kbd>方向键</kbd> 移动</div>
+        <div><kbd>空格</kbd> 射击</div>
+        <div><kbd>R</kbd> 重开，<kbd>Esc</kbd> 暂停</div>
+        <div class="mobile-note">手机：左侧摇杆移动，右侧按钮射击/开火模式。</div>
+      </div>
+      <div class="buttons">
+        <button id="restartBtn">重新开始</button>
+        <button class="secondary" id="pauseBtn">暂停 / 继续</button>
+      </div>
+    </aside>
+    <section class="panel stage-wrap">
+      <canvas id="game" width="800" height="600"></canvas>
+      <div class="hud" id="hud">
+        <div class="chip" id="hudMode">模式：桌面</div>
+        <div class="chip" id="hudMsg">目标：保护基地</div>
+      </div>
+      <div class="touch-controls" id="touchControls">
+        <div class="stick" id="stick"></div>
+        <div class="shoot-pad">
+          <button class="shoot-btn" id="shootBtn">射击</button>
+          <button class="shoot-btn alt" id="autoBtn">连射</button>
+        </div>
+      </div>
+      <div class="overlay show" id="overlay">
+        <div class="card" id="overlayCard">
+          <h2>准备开战</h2>
+          <p>桌面端使用 <span class="hint">WASD</span> / 方向键移动，按 <span class="hint">空格</span> 射击。<br/>手机端可直接使用左侧摇杆与右侧按钮。</p>
+          <button id="startBtn">开始游戏</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const levelEl = document.getElementById('level');
+    const enemiesEl = document.getElementById('enemies');
+    const baseHpEl = document.getElementById('baseHp');
+    const overlay = document.getElementById('overlay');
+    const overlayCard = document.getElementById('overlayCard');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const touchControls = document.getElementById('touchControls');
+    const stick = document.getElementById('stick');
+    const shootBtn = document.getElementById('shootBtn');
+    const autoBtn = document.getElementById('autoBtn');
+    const hudMode = document.getElementById('hudMode');
+    const hudMsg = document.getElementById('hudMsg');
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const TILE = 40;
+
+    const levels = [
+      [
+        '..........................',
+        '.##..b..#.....s.....#..##.',
+        '.#....###..##....###....#.',
+        '.#..c.....#....#......m..#.',
+        '.#..##....#..##.#....##..#.',
+        '.#......#.....##.....#....#',
+        '.###.....###..#...###....#.',
+        '....#...........#......#...',
+        '.##.#..##..t......##...#..#',
+        '.#.....#......###......#..#.',
+        '.#..##....#......#.....##..#',
+        '.#......###..#....#.......#.',
+        '.#....m.....###....#..##..#.',
+        '.#..##.........#.........#..',
+        '.#......##.....b......#...#.'
+      ],
+      [
+        '..........................',
+        '.#....s....#....c....#....#',
+        '.#..####...#..####...#..###',
+        '.#....m....#....m....#....#',
+        '.#..##..##.#..##..##.#..#.#',
+        '.#...........t.............#',
+        '.###.....###..#..###.....###',
+        '....#......#......#......#..',
+        '.##.#..##.....b.....##...#..',
+        '.#.....#......###......#..#.',
+        '.#..##....#......#.....##..#',
+        '.#......###..#....#.......#.',
+        '.#....c.....###....#..##..#.',
+        '.#..##.........#.........#..',
+        '.#......##............#...#.'
+      ]
+    ];
+
+    const state = {
+      keys: new Set(),
+      bullets: [],
+      enemies: [],
+      particles: [],
+      powerups: [],
+      running: false,
+      paused: false,
+      gameOver: false,
+      score: 0,
+      level: 1,
+      lastTime: 0,
+      enemySpawnTimer: 0,
+      audioUnlocked: false,
+      mobile: matchMedia('(max-width: 980px)').matches,
+      shootPressed: false,
+      autoFire: false,
+      joy: { active: false, id: null, x: 0, y: 0, dx: 0, dy: 0 }
+    };
+
+    const player = {
+      x: W / 2 - 14,
+      y: H - 74,
+      w: 28,
+      h: 28,
+      dir: 'up',
+      speed: 2.9,
+      fireCooldown: 0,
+      invincible: 0,
+      lives: 3,
+      fireRate: 14
+    };
+
+    const base = { x: W / 2 - 28, y: H - 28, w: 56, h: 18, hp: 3, maxHp: 3 };
+    let map = [];
+
+    const audioCtx = window.AudioContext ? new (window.AudioContext || window.webkitAudioContext)() : null;
+    function unlockAudio() { if (!audioCtx || state.audioUnlocked) return; state.audioUnlocked = true; if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {}); }
+    function beep(freq, duration = 0.05, type = 'square', gain = 0.03) { if (!audioCtx || !state.audioUnlocked) return; const osc = audioCtx.createOscillator(); const g = audioCtx.createGain(); osc.type = type; osc.frequency.value = freq; g.gain.value = gain; osc.connect(g); g.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + duration); }
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const rectsOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    function getTileAt(tx, ty) { if (!map[ty] || !map[ty][tx]) return '.'; return map[ty][tx]; }
+    function isSolidChar(ch) { return ch === '#' || ch === 's' || ch === 'c' || ch === 'm' || ch === 't' || ch === 'b'; }
+    function tileBlocks(x, y, w, h) {
+      const left = Math.floor(x / TILE), right = Math.floor((x + w - 1) / TILE), top = Math.floor(y / TILE), bottom = Math.floor((y + h - 1) / TILE);
+      for (let ty = top; ty <= bottom; ty++) for (let tx = left; tx <= right; tx++) if (isSolidChar(getTileAt(tx, ty))) return true;
+      return false;
+    }
+    function clearArea(x, y, w, h) {
+      const left = Math.floor(x / TILE), right = Math.floor((x + w - 1) / TILE), top = Math.floor(y / TILE), bottom = Math.floor((y + h - 1) / TILE);
+      for (let ty = top; ty <= bottom; ty++) {
+        if (!map[ty]) continue;
+        let row = map[ty];
+        for (let tx = left; tx <= right; tx++) if (row[tx] && row[tx] !== '.') row = row.slice(0, tx) + '.' + row.slice(tx + 1);
+        map[ty] = row;
+      }
+    }
+    function getWallColor(cell) { return cell === '#' ? getComputedStyle(document.documentElement).getPropertyValue('--wall').trim() : '#2e5f8f'; }
+    function spawnParticleBurst(x, y, color) {
+      for (let i = 0; i < 16; i++) state.particles.push({ x, y, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, size: 2 + Math.random() * 4, life: 30 + Math.random() * 20, maxLife: 50, color });
+    }
+    function maybeDropPowerUp(x, y) {
+      if (Math.random() > 0.28) return;
+      const types = ['life', 'shield', 'fire', 'repair'];
+      state.powerups.push({ x: x - 12, y: y - 12, w: 24, h: 24, type: types[Math.floor(Math.random() * types.length)], life: 1200 });
+    }
+    function destroyWallAt(px, py) {
+      const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE), row = map[ty];
+      if (!row) return false;
+      const cell = row[tx];
+      if (cell === 'b') { map[ty] = row.slice(0, tx) + '.' + row.slice(tx + 1); spawnParticleBurst(tx * TILE + 20, ty * TILE + 20, '#ffb36d'); beep(180, 0.04, 'square', 0.02); maybeDropPowerUp(tx * TILE + 20, ty * TILE + 20); return true; }
+      if (cell === 'c') { map[ty] = row.slice(0, tx) + '.' + row.slice(tx + 1); spawnParticleBurst(tx * TILE + 20, ty * TILE + 20, '#c38dff'); beep(260, 0.04, 'triangle', 0.018); return true; }
+      return false;
+    }
+
+    function updateHUD() { scoreEl.textContent = state.score; livesEl.textContent = player.lives; levelEl.textContent = state.level; enemiesEl.textContent = state.enemies.length; baseHpEl.textContent = base.hp; }
+
+    function drawTiles() {
+      for (let y = 0; y < map.length; y++) {
+        for (let x = 0; x < map[y].length; x++) {
+          const cell = map[y][x]; if (cell === '.') continue;
+          if (cell === '#') { ctx.fillStyle = getWallColor(cell); ctx.fillRect(x * TILE, y * TILE, TILE, TILE); ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(x * TILE + 3, y * TILE + 3, TILE - 6, 7); ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x * TILE + 6, y * TILE + TILE - 10, TILE - 12, 4); }
+          if (cell === 'b') { ctx.fillStyle = '#8b5a3c'; ctx.fillRect(x * TILE, y * TILE, TILE, TILE); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x * TILE + 2, y * TILE + 2, TILE - 4, 6); ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x * TILE + 5, y * TILE + TILE - 11, TILE - 10, 4); }
+          if (cell === 'c') { ctx.fillStyle = '#7f8a99'; ctx.fillRect(x * TILE, y * TILE, TILE, TILE); ctx.fillStyle = 'rgba(255,255,255,0.13)'; ctx.fillRect(x * TILE + 3, y * TILE + 3, TILE - 6, 8); ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x * TILE + 5, y * TILE + 22, TILE - 10, 4); }
+          if (cell === 's') { ctx.fillStyle = '#6bd6ff'; ctx.globalAlpha = 0.85; ctx.fillRect(x * TILE + 6, y * TILE + 6, TILE - 12, TILE - 12); ctx.globalAlpha = 1; }
+          if (cell === 'm') { ctx.fillStyle = '#b78cff'; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(x * TILE + 20, y * TILE + 20, 12, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+          if (cell === 't') { ctx.fillStyle = '#7bff9b'; ctx.globalAlpha = 0.8; ctx.fillRect(x * TILE + 8, y * TILE + 8, 24, 24); ctx.globalAlpha = 1; }
+        }
+      }
+    }
+    function drawTank(t, color, alpha = 1) {
+      ctx.save(); ctx.globalAlpha = alpha; ctx.translate(t.x + t.w / 2, t.y + t.h / 2);
+      const angle = t.dir === 'right' ? Math.PI / 2 : t.dir === 'down' ? Math.PI : t.dir === 'left' ? -Math.PI / 2 : 0;
+      ctx.rotate(angle); ctx.fillStyle = color; ctx.fillRect(-14, -14, 28, 28); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(-12, -12, 24, 8); ctx.fillStyle = '#16314a'; ctx.fillRect(-5, -20, 10, 20); ctx.fillStyle = '#9dd6ff'; ctx.fillRect(-3, -24, 6, 8); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(-14, 9, 28, 5); ctx.restore();
+    }
+    function drawBullet(b) { ctx.fillStyle = b.type === 'enemy' ? '#ff9d63' : '#9dfcff'; ctx.fillRect(b.x, b.y, b.w, b.h); }
+    function drawParticles() { for (const p of state.particles) { ctx.globalAlpha = p.life / p.maxLife; ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); } ctx.globalAlpha = 1; }
+    function drawPowerups() { for (const p of state.powerups) { ctx.save(); ctx.translate(p.x + p.w / 2, p.y + p.h / 2); ctx.globalAlpha = 0.95; ctx.fillStyle = p.type === 'life' ? '#ff6b6b' : p.type === 'shield' ? '#7dd6ff' : p.type === 'fire' ? '#ffd36b' : '#8cffc1'; ctx.fillRect(-12, -12, 24, 24); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(-8, -8, 16, 16); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.type === 'life' ? '+' : p.type === 'shield' ? 'S' : p.type === 'fire' ? 'F' : 'R', 0, 0); ctx.restore(); } }
+
+    function spawnEnemy() {
+      const points = [{ x: 20, y: 20 }, { x: W - 50, y: 20 }, { x: 20, y: H / 2 - 20 }, { x: W - 50, y: H / 2 - 20 }];
+      const s = points[Math.floor(Math.random() * points.length)]; const r = Math.random(); const type = r < 0.55 ? 'soldier' : r < 0.82 ? 'sniper' : 'heavy';
+      const data = { soldier: { speed: 1.35, cooldown: 65, hp: 1, color: '#ff7d4d' }, sniper: { speed: 1.1, cooldown: 95, hp: 1, color: '#ffb14d' }, heavy: { speed: 0.95, cooldown: 75, hp: 2, color: '#ff5f8b' } }[type];
+      state.enemies.push({ x: s.x, y: s.y, w: 28, h: 28, dir: ['up', 'down', 'left', 'right'][Math.floor(Math.random() * 4)], speed: data.speed, cooldown: data.cooldown + Math.random() * 40, hp: data.hp, type, color: data.color, thinkTimer: 0, stuckTimer: 0, turnLock: 0 });
+    }
+    function buildLevel(levelIndex) { map = levels[(levelIndex - 1) % levels.length].slice(); clearArea(W / 2 - 60, H - 100, 120, 100); clearArea(W / 2 - 60, 0, 120, 120); }
+    function resetPlayer() { player.x = W / 2 - 14; player.y = H - 74; player.dir = 'up'; player.fireCooldown = 0; player.invincible = 120; player.lives = 3; player.fireRate = 14; base.hp = base.maxHp; }
+    function startLevel(levelIndex) { state.level = levelIndex; state.enemySpawnTimer = 0; state.bullets = []; state.enemies = []; state.particles = []; state.powerups = []; buildLevel(levelIndex); resetPlayer(); for (let i = 0; i < 3 + levelIndex * 2; i++) spawnEnemy(); updateHUD(); hudMsg.textContent = `目标：清空敌人并守住基地（第 ${state.level} 关）`; }
+    function resetGame() { state.score = 0; state.running = true; state.paused = false; state.gameOver = false; state.lastTime = 0; overlay.classList.remove('show'); pauseBtn.textContent = '暂停 / 继续'; startLevel(1); beep(440, 0.07, 'triangle', 0.03); }
+    function moveEntity(entity, dx, dy) { const nx = entity.x + dx, ny = entity.y + dy, box = { x: nx, y: ny, w: entity.w, h: entity.h }; if (nx < 0 || ny < 0 || nx + entity.w > W || ny + entity.h > H || tileBlocks(box.x, box.y, box.w, box.h)) return false; entity.x = nx; entity.y = ny; return true; }
+    function moveWithSlide(entity, dx, dy) { const mx = dx ? moveEntity(entity, dx, 0) : false; const my = dy ? moveEntity(entity, 0, dy) : false; return mx || my; }
+    function fireBullet(shooter, type) { const speed = type === 'enemy' ? 4.4 : 6.4; const cx = shooter.x + shooter.w / 2, cy = shooter.y + shooter.h / 2; let vx = 0, vy = 0, x = cx, y = cy; if (shooter.dir === 'up') { vy = -speed; y -= 18; } if (shooter.dir === 'down') { vy = speed; y += 12; } if (shooter.dir === 'left') { vx = -speed; x -= 18; } if (shooter.dir === 'right') { vx = speed; x += 12; } state.bullets.push({ x, y, w: 6, h: 6, vx, vy, type, life: 180 }); beep(type === 'enemy' ? 180 : 640, 0.03, 'square', 0.015); }
+    function applyPowerup(type) { if (type === 'life') player.lives = clamp(player.lives + 1, 0, 5); else if (type === 'shield') player.invincible = 240; else if (type === 'fire') player.fireRate = Math.max(6, player.fireRate - 2); else if (type === 'repair') base.hp = clamp(base.hp + 1, 0, base.maxHp); }
+    function updatePlayer(dt) {
+      let dx = 0, dy = 0; const speed = player.speed * dt; const up = state.keys.has('ArrowUp') || state.keys.has('w') || state.keys.has('W'); const down = state.keys.has('ArrowDown') || state.keys.has('s') || state.keys.has('S'); const left = state.keys.has('ArrowLeft') || state.keys.has('a') || state.keys.has('A'); const right = state.keys.has('ArrowRight') || state.keys.has('d') || state.keys.has('D');
+      if (state.mobile && state.joy.active) { dx = state.joy.dx * speed * 1.35; dy = state.joy.dy * speed * 1.35; if (Math.abs(dx) > Math.abs(dy)) player.dir = dx > 0 ? 'right' : 'left'; else if (Math.abs(dy) > 0.08) player.dir = dy > 0 ? 'down' : 'up'; }
+      else {
+        if (up) { dy -= speed; player.dir = 'up'; } if (down) { dy += speed; player.dir = 'down'; } if (left) { dx -= speed; player.dir = 'left'; } if (right) { dx += speed; player.dir = 'right'; }
+      }
+      if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
+      if (dx || dy) moveWithSlide(player, dx, dy);
+      player.fireCooldown = Math.max(0, player.fireCooldown - dt); player.invincible = Math.max(0, player.invincible - dt);
+      const shouldFire = (!state.mobile && state.keys.has(' ')) || state.shootPressed || state.autoFire;
+      if (shouldFire && player.fireCooldown <= 0) { fireBullet(player, 'player'); player.fireCooldown = player.fireRate; }
+    }
+    function pickEnemyDirection(e) {
+      const dx = (player.x + player.w / 2) - (e.x + e.w / 2), dy = (player.y + player.h / 2) - (e.y + e.h / 2); const preferHorizontal = Math.abs(dx) > Math.abs(dy);
+      const dirs = preferHorizontal ? [dx > 0 ? 'right' : 'left', dy > 0 ? 'down' : 'up', dx > 0 ? 'right' : 'left', dy > 0 ? 'down' : 'up'] : [dy > 0 ? 'down' : 'up', dx > 0 ? 'right' : 'left', dy > 0 ? 'down' : 'up', dx > 0 ? 'right' : 'left'];
+      return dirs[Math.floor(Math.random() * dirs.length)];
+    }
+    function updateEnemies(dt) {
+      for (const e of state.enemies) {
+        e.cooldown -= dt; e.thinkTimer -= dt; e.turnLock = Math.max(0, e.turnLock - dt);
+        let mx = 0, my = 0; const speed = e.speed * dt; if (e.dir === 'up') my -= speed; if (e.dir === 'down') my += speed; if (e.dir === 'left') mx -= speed; if (e.dir === 'right') mx += speed;
+        const moved = moveEntity(e, mx, my); e.stuckTimer = moved ? Math.max(0, e.stuckTimer - dt * 0.5) : e.stuckTimer + dt;
+        if (e.stuckTimer > 14 || e.thinkTimer <= 0) { e.dir = pickEnemyDirection(e); e.thinkTimer = 16 + Math.random() * 20; e.stuckTimer = 0; }
+        if (e.turnLock <= 0 && Math.random() < 0.0025) { e.dir = pickEnemyDirection(e); e.thinkTimer = 10 + Math.random() * 10; e.turnLock = 8; }
+        if (e.cooldown <= 0) { fireBullet(e, 'enemy'); e.cooldown = e.type === 'sniper' ? 110 + Math.random() * 60 : 70 + Math.random() * 60; }
+      }
+    }
+    function updateBullets(dt) { for (const b of state.bullets) { b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; } state.bullets = state.bullets.filter(b => b.life > 0 && b.x > -20 && b.x < W + 20 && b.y > -20 && b.y < H + 20); }
+    function updateParticles(dt) { for (const p of state.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; } state.particles = state.particles.filter(p => p.life > 0); }
+    function updatePowerups(dt) { for (const p of state.powerups) p.life -= dt; for (const p of state.powerups) if (rectsOverlap(p, player)) { applyPowerup(p.type); p.life = 0; spawnParticleBurst(p.x + 12, p.y + 12, '#8cffc1'); beep(720, 0.05, 'triangle', 0.02); hudMsg.textContent = `获得道具：${p.type}`; } state.powerups = state.powerups.filter(p => p.life > 0); }
+    function handleBulletWallCollision(b) { if (!tileBlocks(b.x, b.y, b.w, b.h)) return false; destroyWallAt(b.x + b.w / 2, b.y + b.h / 2); spawnParticleBurst(b.x, b.y, '#ffd38a'); return true; }
+    function handleCollisions() {
+      const remaining = [];
+      for (const b of state.bullets) {
+        if (handleBulletWallCollision(b)) continue;
+        let hit = false;
+        if (b.type === 'player') {
+          for (const e of state.enemies) if (rectsOverlap(b, e)) { e.hp -= 1; hit = true; spawnParticleBurst(b.x, b.y, '#ffb36d'); if (e.hp <= 0) { state.score += e.type === 'heavy' ? 180 : e.type === 'sniper' ? 140 : 100; spawnParticleBurst(e.x + 14, e.y + 14, e.color); beep(260, 0.04, 'triangle', 0.02); } break; }
+          state.enemies = state.enemies.filter(e => e.hp > 0);
+        } else {
+          if (rectsOverlap(b, player) && player.invincible <= 0) { player.lives -= 1; player.invincible = 120; hit = true; spawnParticleBurst(player.x + 14, player.y + 14, '#9dfcff'); player.x = W / 2 - 14; player.y = H - 74; beep(120, 0.08, 'sawtooth', 0.03); hudMsg.textContent = '被击中！'; if (player.lives <= 0) endGame(false); }
+          if (!hit && rectsOverlap(b, base)) { base.hp -= 1; hit = true; spawnParticleBurst(base.x + 28, base.y + 9, '#7bff9b'); beep(100, 0.06, 'square', 0.025); hudMsg.textContent = '基地受损！'; if (base.hp <= 0) endGame(false); }
+        }
+        if (!hit) remaining.push(b);
+      }
+      state.bullets = remaining;
+      for (const e of state.enemies) {
+        if (rectsOverlap(e, player) && player.invincible <= 0) { player.lives -= 1; player.invincible = 120; spawnParticleBurst(player.x + 14, player.y + 14, '#9dfcff'); player.x = W / 2 - 14; player.y = H - 74; beep(140, 0.07, 'sawtooth', 0.03); if (player.lives <= 0) endGame(false); }
+        if (rectsOverlap(e, base)) { base.hp -= 1; e.hp = 0; spawnParticleBurst(base.x + 28, base.y + 9, '#ff8160'); if (base.hp <= 0) endGame(false); }
+      }
+      state.enemies = state.enemies.filter(e => e.hp > 0);
+    }
+    function maybeSpawnEnemy() { const cap = 6 + state.level * 2; state.enemySpawnTimer += 1; if (state.enemySpawnTimer > Math.max(140 - state.level * 10, 80)) { if (state.enemies.length < cap) spawnEnemy(); state.enemySpawnTimer = 0; } }
+
+    function showIntro() {
+      overlay.classList.add('show');
+      overlayCard.innerHTML = `
+        <h2>准备开战</h2>
+        <p>支持桌面与手机。桌面使用 <span class="hint">WASD</span> / 方向键移动，按 <span class="hint">空格</span> 射击。<br/>手机请使用左侧摇杆移动，右侧按钮射击。</p>
+        <button id="startBtn">开始游戏</button>
+      `;
+      document.getElementById('startBtn').onclick = () => { unlockAudio(); resetGame(); };
+    }
+    function endGame(win) {
+      state.running = false; state.gameOver = true; state.paused = false; overlay.classList.add('show');
+      overlayCard.innerHTML = win ? `<h2>关卡通关</h2><p>你成功清空了当前关卡，基地也幸存了下来。<br/>得分：<span class="hint">${state.score}</span></p><button id="againBtn">进入下一关</button>` : `<h2>游戏结束</h2><p>${base.hp <= 0 ? '基地被摧毁了。' : '你的坦克被击毁了。'}<br/>最终得分：<span class="hint">${state.score}</span></p><button id="againBtn">再来一局</button>`;
+      document.getElementById('againBtn').onclick = () => { if (win) { state.running = true; state.gameOver = false; overlay.classList.remove('show'); startLevel(state.level + 1); } else { showIntro(); } };
+    }
+    function draw() {
+      ctx.clearRect(0, 0, W, H); drawTiles(); drawPowerups(); drawParticles(); state.bullets.forEach(drawBullet); state.enemies.forEach(e => drawTank(e, e.color));
+      const alpha = player.invincible > 0 ? (Math.floor(performance.now() / 80) % 2 ? 0.45 : 1) : 1; drawTank(player, '#48d8ff', alpha);
+      ctx.fillStyle = '#7bff9b'; ctx.fillRect(base.x, base.y, base.w, base.h); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(base.x + 6, base.y + 4, base.w - 12, 5);
+      if (state.paused) { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 42px system-ui'; ctx.textAlign = 'center'; ctx.fillText('已暂停', W / 2, H / 2); }
+    }
+    function loop(ts) {
+      const delta = Math.min(2, (ts - state.lastTime) / 16.6667 || 1); state.lastTime = ts;
+      if (state.running && !state.paused) {
+        updatePlayer(delta); updateEnemies(delta); updateBullets(delta); updateParticles(delta); updatePowerups(delta); handleCollisions(); maybeSpawnEnemy();
+        if (state.enemies.length === 0 && !state.gameOver) { hudMsg.textContent = '关卡完成！'; endGame(true); }
+        updateHUD();
+      }
+      draw(); requestAnimationFrame(loop);
+    }
+    function togglePause() { if (!state.running && !state.gameOver) return; state.paused = !state.paused; pauseBtn.textContent = state.paused ? '继续游戏' : '暂停 / 继续'; hudMsg.textContent = state.paused ? '已暂停' : '继续战斗'; }
+
+    function setupMobileControls() {
+      const setMode = () => {
+        state.mobile = matchMedia('(max-width: 980px)').matches || navigator.maxTouchPoints > 0;
+        hudMode.textContent = state.mobile ? '模式：手机' : '模式：桌面';
+        touchControls.style.display = state.mobile ? 'flex' : 'none';
+      };
+      setMode();
+      addEventListener('resize', setMode);
+      addEventListener('orientationchange', () => setTimeout(setMode, 150));
+      addEventListener('touchstart', setMode, { passive: true });
+
+      const getPointerPos = (ev) => {
+        const r = stick.getBoundingClientRect();
+        const pt = ev.touches ? ev.touches[0] : ev;
+        return { x: pt.clientX - (r.left + r.width / 2), y: pt.clientY - (r.top + r.height / 2) };
+      };
+      const updateStick = (dx, dy) => {
+        const max = 48;
+        const len = Math.hypot(dx, dy);
+        const nx = len ? (dx / len) * Math.min(max, len) : 0;
+        const ny = len ? (dy / len) * Math.min(max, len) : 0;
+        stick.style.setProperty('--stick-x', `${nx}px`);
+        stick.style.setProperty('--stick-y', `${ny}px`);
+        state.joy.dx = nx / max;
+        state.joy.dy = ny / max;
+      };
+      const startJoy = (ev) => { unlockAudio(); state.joy.active = true; ev.preventDefault(); moveJoy(ev); };
+      const moveJoy = (ev) => { if (!state.joy.active) return; const p = getPointerPos(ev); updateStick(p.x, p.y); };
+      const endJoy = () => { state.joy.active = false; state.joy.dx = 0; state.joy.dy = 0; stick.style.setProperty('--stick-x', '0px'); stick.style.setProperty('--stick-y', '0px'); };
+      stick.addEventListener('pointerdown', startJoy);
+      stick.addEventListener('pointermove', moveJoy);
+      stick.addEventListener('pointerup', endJoy);
+      stick.addEventListener('pointercancel', endJoy);
+      stick.addEventListener('pointerleave', () => { if (state.joy.active) endJoy(); });
+
+      const pressShoot = () => { unlockAudio(); state.shootPressed = true; };
+      const releaseShoot = () => { state.shootPressed = false; };
+      shootBtn.addEventListener('pointerdown', pressShoot);
+      shootBtn.addEventListener('pointerup', releaseShoot);
+      shootBtn.addEventListener('pointercancel', releaseShoot);
+      shootBtn.addEventListener('pointerleave', releaseShoot);
+      autoBtn.addEventListener('click', () => { unlockAudio(); state.autoFire = !state.autoFire; autoBtn.textContent = state.autoFire ? '连射中' : '连射'; hudMsg.textContent = state.autoFire ? '自动连射已开启' : '自动连射已关闭'; });
+    }
+
+    document.addEventListener('keydown', (e) => { unlockAudio(); state.keys.add(e.key); if (e.key === 'r' || e.key === 'R') resetGame(); if (e.key === 'Escape') togglePause(); if (e.key === ' ') e.preventDefault(); });
+    document.addEventListener('keyup', (e) => state.keys.delete(e.key));
+    pauseBtn.onclick = togglePause; restartBtn.onclick = () => { unlockAudio(); resetGame(); }; startBtn.onclick = () => { unlockAudio(); resetGame(); };
+
+    setupMobileControls();
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      });
+    }
+    showIntro(); updateHUD(); requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
